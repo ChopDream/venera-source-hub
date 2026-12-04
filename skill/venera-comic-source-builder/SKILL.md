@@ -62,7 +62,7 @@ Delivery states changed files, index URL shape, source name/key/version, verifie
 
 ## GitHub credential rule
 
-Never persist or echo access tokens. A token pasted into chat is compromised; instruct revocation before any remote operation. Prefer local diff/commit review and the narrowest permission. Never use a pasted token in commands or files.
+Never persist or echo access tokens. Use credentials only for user-authorized remote operations through a protected credential channel. Prefer local diff/check before publishing. Keep tokens out of command arguments, Git remote URLs, files and logs.
 
 ## Boundaries and tensions
 
@@ -90,3 +90,10 @@ Never persist or echo access tokens. A token pasted into chat is compromised; in
 ## Update method
 
 Use Conflux as an internal evidence-based update method when refreshing this Skill or its workflow, but keep this Skill's public name and trigger identity as `venera-comic-source-builder`; do not rename or brand this Skill as Conflux.
+
+## Migration and single installation
+
+- Keep exactly one installed `venera-comic-source-builder` Skill. Update that directory in place with atomic file replacement. Keep repository documentation outside the installed Skill root and never nest another Skill inside it.
+- On host migration, inventory the actual shared mounts, restore the Git working tree from the owning remote, compare imported files, and configure the account-linked commit identity locally. Treat historical `/root/skills` and `/opt/milkcode` paths as obsolete until verified.
+- Execute Python and Node version probes, evaluate every indexed source, and exercise tool entry points in a temporary repository. Separate these results from Venera app and live website behavior. A successful syntax check does not establish search, chapter or image success.
+- Preserve unfinished work explicitly. G社漫畫, 漫画吧 and 漫画网 were not in the seven-source release. MYCOMIC country settings and Chinese-label/raw-search mappings require behavioral verification.

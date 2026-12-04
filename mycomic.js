@@ -183,14 +183,16 @@ function normalizeChapterOrder(chapters) {
         chapters.forEach((v, k) => out.set(k, normalizeChapterOrder(v)));
         return out;
     }
-    const nums = values.map((t) => {
-        const m = ("" + t).match(/(\d+)/);
-        return m ? parseInt(m[1]) : null;
+    const numbered = values.map((title) => {
+        const match = String(title).trim().match(/^(?:第\s*)?(\d+(?:\.\d+)?)\s*(话|話|回|章|卷|集)?(?:\s|$|[:：.-])/);
+        return match ? { number: Number(match[1]), unit: match[2] || "" } : null;
     });
-    if (nums.length < 2 || nums.indexOf(null) >= 0) return chapters;
+    if (numbered.length < 2 || numbered.some((item) => item === null)) return chapters;
+    if (numbered.some((item) => item.unit !== numbered[0].unit)) return chapters;
+    const nums = numbered.map((item) => item.number);
     let desc = true;
     for (let i = 1; i < nums.length; i++) {
-        if (nums[i] > nums[i - 1]) {
+        if (nums[i] >= nums[i - 1]) {
             desc = false;
             break;
         }
@@ -208,11 +210,36 @@ class MyComic extends ComicSource {
 
     key = "mycomic";
 
-    version = "1.1.2";
+    version = "1.1.3";
 
     minAppVersion = "1.4.6";
 
     url = "https://raw.githubusercontent.com/ChopDream/venera-source-hub/main/mycomic.js";
+
+    settings = {
+        country: {
+            title: "作品国家／地区",
+            type: "select",
+            options: [
+                { value: "", text: "全部地区" },
+                { value: "japan", text: "日本" },
+                { value: "hongkong", text: "港台" },
+                { value: "europe", text: "欧美" },
+                { value: "china", text: "内地" },
+                { value: "korea", text: "韩国" },
+                { value: "other", text: "其他" },
+            ],
+            default: "",
+        },
+    };
+
+    comicsUrl(page, sort, keyword, filterType, filterValue) {
+        const url = buildComicsUrl(page, sort, keyword, filterType, filterValue);
+        const country = this.loadSetting("country") || "";
+        if (!country || filterType === "country") return url;
+        return url + (url.includes("?") ? "&" : "?") +
+            "filter[country]=" + encodeURIComponent(country);
+    }
 
     init() {
         // Check if cf_clearance cookie exists; if not, the user may need to "login"
@@ -307,7 +334,7 @@ class MyComic extends ComicSource {
                 ];
                 const out = [];
                 for (let s of sections) {
-                    const resp = await fetchWithCFCheck(buildComicsUrl(1, s.sort));
+                    const resp = await fetchWithCFCheck(this.comicsUrl(1, s.sort));
                     if (resp.status !== 200) continue;
                     const comics = parseComicList(new HtmlDocument(resp.body)).slice(0, 30);
                     if (comics.length === 0) continue;
@@ -437,10 +464,10 @@ class MyComic extends ComicSource {
 
             // Get sort option
             if (options && options.length > 0 && options[0]) {
-                sort = options[0];
+                sort = "-" + options[0].replace(/^-/, "");
             }
 
-            const url = buildComicsUrl(page, sort, null, filterType, filterValue);
+            const url = this.comicsUrl(page, sort, null, filterType, filterValue);
             const resp = await fetchWithCFCheck(url);
             if (resp.status !== 200) throw "HTTP " + resp.status;
 
@@ -454,22 +481,22 @@ class MyComic extends ComicSource {
         optionList: [
             {
                 options: [
-                    "-id-最新上架",
-                    "-update-最近更新",
-                    "-views-最高人气",
+                    "id-最新上架",
+                    "update-最近更新",
+                    "views-最高人气",
                 ],
             },
         ],
 
         ranking: {
             options: [
-                "-views-历史排行",
-                "-week-週排行",
-                "-month-月排行",
+                "views-历史排行",
+                "week-周排行",
+                "month-月排行",
             ],
             load: async (option, page) => {
                 if (!page) page = 1;
-                const sort = option || "-views";
+                const sort = "-" + (option || "views").replace(/^-/, "");
                 const url =
                     BASE_URL +
                     "/rank?sort=" +
@@ -497,10 +524,10 @@ class MyComic extends ComicSource {
 
             let sort = null;
             if (options && options.length > 0 && options[0]) {
-                sort = options[0];
+                sort = "-" + options[0].replace(/^-/, "");
             }
 
-            const url = buildComicsUrl(page, sort, kw);
+            const url = this.comicsUrl(page, sort, kw);
             const resp = await fetchWithCFCheck(url);
             if (resp.status !== 200) throw "HTTP " + resp.status;
 
@@ -515,9 +542,9 @@ class MyComic extends ComicSource {
             {
                 type: "select",
                 options: [
-                    "-id-最新上架",
-                    "-update-最近更新",
-                    "-views-最高人气",
+                    "id-最新上架",
+                    "update-最近更新",
+                    "views-最高人气",
                 ],
                 label: "排序",
                 default: null,

@@ -2,7 +2,7 @@ import json,re,subprocess,sys
 from pathlib import Path
 R=Path(__file__).parents[1]
 NODE=None
-for cand in ('/opt/milkcode/node/bin/node','node','nodejs'):
+for cand in ('node', 'nodejs', '/usr/bin/node'):
     try:
         if subprocess.run([cand,'--version'],capture_output=True).returncode==0:
             NODE=cand; break
@@ -60,8 +60,8 @@ for x in a:
         if r.returncode!=0:
             e.append(f'{p}: JS syntax error -> {r.stderr.strip().splitlines()[:3]}')
     else:
-        print('  warn: node not found, skipped JS syntax check')
-    print('CHECK OK',p)
+        e.append('Node.js unavailable: JavaScript syntax validation was not executed')
+    print('CHECKED',p)
 if e:
     print('\n'.join('ERROR '+x for x in e)); sys.exit(1)
 print('PASS',len(a))

@@ -14,7 +14,7 @@ https://raw.githubusercontent.com/ChopDream/venera-source-hub/main/index.json
 | 禁漫天堂 | 禁漫天堂 | 分流线路、图片线路、启动时刷新域名 |
 | 紳士漫畫 | wn09.shop | 域名选择、自定义域名（默认 wn09.shop）、启动时刷新域名 |
 | 拷贝漫画 | mangacopy.com | API 地址、CDN 线路、图片质量、搜索方式 |
-| MYCOMIC | mycomic.com | 发现页三个分区（最新上架/最近更新/最高人气）各带跳转按钮；分类页可按国家、题材、受众、年份、榜单筛选 |
+| MYCOMIC | mycomic.com | 作品国家／地区；发现页分区与完整榜单跳转 |
 | nhentai | nhentai.net | 发现页（热门/最新）、搜索排序、API Key |
 | momon:GA | momon-ga.com | 发现页三个分区（最新/同人誌/商業誌）各带跳转按钮；图片线路、搜索排序 |
 
@@ -31,8 +31,10 @@ https://raw.githubusercontent.com/ChopDream/venera-source-hub/main/index.json
 ```bash
 python3 tools/check.py                              # 校验索引与源文件
 python3 tools/search.py <站点URL> <关键词>            # 抓取站点样本到 evidence/
-python3 tools/scaffold.py <站点URL> <名称> <key>      # 生成新源模板
+python3 tools/scaffold.py <站点URL> <名称> <key>      # 生成 drafts/ 中的新源草稿
 ```
+
+草稿完成搜索、详情、章节和图片验证后，再加入正式索引。
 
 `check.py` 校验：索引与源文件元数据一致、key 不重复、class 声明符合 Venera 解析规则、JS 语法（`node --check`）。
 

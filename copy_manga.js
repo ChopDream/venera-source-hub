@@ -9,14 +9,16 @@ function normalizeChapterOrder(chapters) {
         chapters.forEach((v, k) => out.set(k, normalizeChapterOrder(v)));
         return out;
     }
-    const nums = values.map((t) => {
-        const m = ("" + t).match(/(\d+)/);
-        return m ? parseInt(m[1]) : null;
+    const numbered = values.map((title) => {
+        const match = String(title).trim().match(/^(?:第\s*)?(\d+(?:\.\d+)?)\s*(话|話|回|章|卷|集)?(?:\s|$|[:：.-])/);
+        return match ? { number: Number(match[1]), unit: match[2] || "" } : null;
     });
-    if (nums.length < 2 || nums.indexOf(null) >= 0) return chapters;
+    if (numbered.length < 2 || numbered.some((item) => item === null)) return chapters;
+    if (numbered.some((item) => item.unit !== numbered[0].unit)) return chapters;
+    const nums = numbered.map((item) => item.number);
     let desc = true;
     for (let i = 1; i < nums.length; i++) {
-        if (nums[i] > nums[i - 1]) {
+        if (nums[i] >= nums[i - 1]) {
             desc = false;
             break;
         }
@@ -35,7 +37,7 @@ class CopyManga extends ComicSource {
 
     key = "copy_manga"
 
-    version = "1.4.3"
+    version = "1.4.4"
 
     minAppVersion = "1.6.0"
 
