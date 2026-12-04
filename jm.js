@@ -28,11 +28,12 @@ class JM extends ComicSource {
     ];
 
     // 初始线路，避免关闭“启动时刷新域名”后 baseUrl 未定义
+    // 顺序按实测可用性排列：www.cdnhjk.net 对接口请求会返回空内容，放到最后
     static apiDomains = [
-        "www.cdnhjk.net",
-        "www.cdngwc.cc",
         "www.cdngwc.net",
         "www.cdngwc.club",
+        "www.cdngwc.cc",
+        "www.cdnhjk.net",
     ];
 
     static imageUrl = "https://cdn-msp.jmapinodeudzn.net"
@@ -260,10 +261,26 @@ class JM extends ComicSource {
      * @param url {string}
      * @returns {Promise<string>}
      */
-    async get(url) {
+    // 当前选择优先，其余线路依次兜底
+    requestDomains() {
+        let selected = parseInt(this.loadSetting('apiDomain') || '1') - 1
+        let domains = []
+        if (JM.apiDomains[selected]) domains.push(JM.apiDomains[selected])
+        for (let domain of JM.apiDomains) {
+            if (!domains.includes(domain)) domains.push(domain)
+        }
+        return domains
+    }
+
+    isDomainFailure(message) {
+        return /Invalid Status Code|Invalid Data|Unexpected end|JSON|Failed host lookup|timed out|Connection|SocketException/i.test('' + message)
+    }
+
+    async getFrom(url, domain) {
+        let target = url.replace(/^https:\/\/[^\/]+/, `https://${domain}`)
         let time = Math.floor(Date.now() / 1000)
         let kJmSecret = "185Hcomic3PAPP7R"
-        let res = await Network.get(url, this.getApiHeaders(time))
+        let res = await Network.get(target, this.getApiHeaders(time))
         if(res.status !== 200) {
             if(res.status === 401) {
                 let json = JSON.parse(res.body)
@@ -281,6 +298,19 @@ class JM extends ComicSource {
             throw 'Invalid Data'
         }
         return this.convertData(data, `${time}${kJmSecret}`)
+    }
+
+    async get(url) {
+        let lastError = null
+        for (let domain of this.requestDomains()) {
+            try {
+                return await this.getFrom(url, domain)
+            } catch (e) {
+                lastError = e
+                if (e === 'Login expired' || !this.isDomainFailure(e)) throw e
+            }
+        }
+        throw lastError
     }
 
     async post(url, body) {

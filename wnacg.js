@@ -7,7 +7,7 @@ class Wnacg extends ComicSource {
     // unique id of the source
     key = "wnacg"
 
-    version = "1.0.9"
+    version = "1.0.10"
 
     minAppVersion = "1.0.0"
 
@@ -164,22 +164,77 @@ class Wnacg extends ComicSource {
         }
     }
 
-    parseComic(c) {
-        let link = c.querySelector("div.pic_box > a").attributes["href"];
-        let id = RegExp("(?<=-aid-)[0-9]+").exec(link)[0];
-        let image =
-            c.querySelector("div.pic_box > a > img").attributes["src"];
-        image = `https:${image}`;
-        let name = c.querySelector("div.info > div.title > a").text;
-        let info = c.querySelector("div.info > div.info_col").text.trim();
-        info = info.replaceAll('\n', '');
-        info = info.replaceAll('\t', '');
+    cleanText(html) {
+        return (html || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&amp;/g, "&")
+            .replace(/&#0*39;|&apos;/g, "'")
+            .replace(/&quot;/g, '"')
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/&nbsp;/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    normalizeCover(url) {
+        let cover = (url || "").trim();
+        if (cover.indexOf("//") === 0) cover = "https:" + cover;
+        return cover.replace(/^https:\/\/\//, "https://");
+    }
+
+    // 站点改版后的列表单元：<li class="cate-N"> 内包含 a.ImgA、a.txtA、span.info
+    parseListItem(block) {
+        const link = /href="([^"]*photos-index-aid-\d+\.html)"/.exec(block);
+        if (!link) return null;
+        const id = /-aid-(\d+)\.html/.exec(link[1])[1];
+        const image = /<img[^>]+src="([^"]+)"/.exec(block);
+        const titleMatch =
+            /<a class="txtA[^"]*"[^>]*>([\s\S]*?)<\/a>/.exec(block) ||
+            /<a class="ImgA[^"]*"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/.exec(block);
+        const infoMatch = /<span class="info">([\s\S]*?)<\/span>/.exec(block);
         return new Comic({
             id: id,
-            title: name,
-            cover: image,
-            description: info,
-        })
+            title: titleMatch ? this.cleanText(titleMatch[1]) : id,
+            cover: image ? this.normalizeCover(image[1]) : "",
+            description: infoMatch ? this.cleanText(infoMatch[1]) : "",
+        });
+    }
+
+    parseListBody(body) {
+        const comics = [];
+        for (const block of body.split("<li").slice(1)) {
+            if (block.indexOf("photos-index-aid-") < 0) continue;
+            const comic = this.parseListItem(block);
+            if (comic) comics.push(comic);
+        }
+        return comics;
+    }
+
+    maxPageFromBody(body, pattern) {
+        let maxPage = 1;
+        for (const match of body.matchAll(pattern)) {
+            const page = Number(match[1]);
+            if (Number.isFinite(page) && page > maxPage) maxPage = page;
+        }
+        return maxPage;
+    }
+
+    // 阅读页把图片放在 var imglist = [{url: "..."}] 中，URL 带时效签名
+    extractImages(body) {
+        const images = [];
+        const pattern = /(?:https?:)?\/\/[a-z0-9.\-]+\/data\/[^"'\\\s]+\.(?:webp|jpg|jpeg|png|gif)/g;
+        for (const match of body.matchAll(pattern)) {
+            const url = "https:" + match[0].replace(/^https:/, "");
+            if (!images.includes(url)) images.push(url);
+        }
+        return images;
+    }
+
+    exploreParam(title, section) {
+        const match = /<div class="Sub_H2">[\s\S]*?<a href="([^"]+)"/.exec(section);
+        if (match) return "/" + match[1].replace(/^\//, "");
+        return "/albums.html";
     }
 
     // explore page list
@@ -205,29 +260,21 @@ class Wnacg extends ComicSource {
                 if (res.status !== 200) {
                     throw `Invalid Status Code ${res.status}`
                 }
-                let document = new HtmlDocument(res.body)
-                let titleBlocks = document.querySelectorAll("div.title_sort");
-                let comicBlocks = document.querySelectorAll("div.bodywrap");
-                if (titleBlocks.length !== comicBlocks.length) {
-                    throw "Invalid Page"
-                }
-                let result = []
-                for (let i = 0; i < titleBlocks.length; i++) {
-                    let title = titleBlocks[i].querySelector("div.title_h2").text.replaceAll(/\s+/g, '')
-                    let link = titleBlocks[i].querySelector("div.r > a").attributes["href"]
-                    let comics = []
-                    let comicBlock = comicBlocks[i]
-                    let comicElements = comicBlock.querySelectorAll("div.gallary_wrap > ul.cc > li")
-                    for (let comicElement of comicElements) {
-                        comics.push(this.parseComic(comicElement))
-                    }
+                const result = []
+                const sections = res.body.split('<div class="imgBox">').slice(1)
+                for (const section of sections) {
+                    const titleMatch = /<span class="Title">([\s\S]*?)<\/span>/.exec(section)
+                    if (!titleMatch) continue
+                    const title = this.cleanText(titleMatch[1])
+                    const comics = this.parseListBody(section)
+                    if (comics.length === 0) continue
                     result.push({
                         title: title,
                         comics: comics,
-                        viewMore: `category:${title}@${link}`
+                        viewMore: `category:${title}@${this.exploreParam(title, section)}`,
                     })
                 }
-                document.dispose()
+                if (result.length === 0) throw "页面结构已变化：未找到发现页分区"
                 return result
             }
         }
@@ -397,7 +444,7 @@ class Wnacg extends ComicSource {
          */
         load: async (category, param, options, page) => {
             let url = this.baseUrl + param
-            if (page !== 0) {
+            if (page > 1) {
                 if (!url.includes("-")) {
                     url = url.replaceAll(".html", "-.html");
                 }
@@ -411,15 +458,8 @@ class Wnacg extends ComicSource {
             if (res.status !== 200) {
                 throw `Invalid Status Code ${res.status}`
             }
-            let document = new HtmlDocument(res.body)
-            let comicElements = document.querySelectorAll("div.grid div.gallary_wrap > ul.cc > li")
-            let comics = []
-            for (let comicElement of comicElements) {
-                comics.push(this.parseComic(comicElement))
-            }
-            let pagesLink = document.querySelectorAll("div.f_left.paginator > a");
-            let pages = Number(pagesLink[pagesLink.length - 1].text)
-            document.dispose()
+            const comics = this.parseListBody(res.body)
+            const pages = this.maxPageFromBody(res.body, /albums-index-page-(\d+)-/g)
             return {
                 comics: comics,
                 maxPage: pages,
@@ -433,7 +473,7 @@ class Wnacg extends ComicSource {
             ],
             load: async (option, page) => {
                 let url = `${this.baseUrl}/albums-favorite_ranking-type-${option}.html`
-                if (page !== 0) {
+                if (page > 1) {
                     url = `${this.baseUrl}/albums-favorite_ranking-page-${page}-type-${option}.html`
                 }
 
@@ -442,18 +482,9 @@ class Wnacg extends ComicSource {
                     throw `Invalid Status Code ${res.status}`
                 }
 
-                let document = new HtmlDocument(res.body)
-                let comicElements = document.querySelectorAll("div.grid div.gallary_wrap > ul.cc > li")
-                let comics = []
-                for (let comicElement of comicElements) {
-                    comics.push(this.parseComic(comicElement))
-                }
-
-                let pagesLink = document.querySelectorAll("div.f_left.paginator > a")
+                const comics = this.parseListBody(res.body)
                 let pages = 1
-                if (pagesLink.length > 0) {
-                    pages = Number(pagesLink[pagesLink.length - 1].text)
-                }
+                if (comics.length > 0) pages = page + 1
 
                 document.dispose()
                 return {
@@ -475,23 +506,15 @@ class Wnacg extends ComicSource {
          */
         load: async (keyword, options, page) => {
             let url = `${this.baseUrl}/search/?q=${encodeURIComponent(keyword)}&f=_all&s=create_time_DESC&syn=yes`
-            if (page !== 0) {
+            if (page > 1) {
                 url += `&p=${page}`
             }
             let res = await Network.get(url, {})
             if (res.status !== 200) {
                 throw `Invalid Status Code ${res.status}`
             }
-            let document = new HtmlDocument(res.body)
-            let comicElements = document.querySelectorAll("div.grid div.gallary_wrap > ul.cc > li")
-            let comics = []
-            for (let comicElement of comicElements) {
-                comics.push(this.parseComic(comicElement))
-            }
-            let total = document.querySelectorAll("p.result > b")[0].text.replaceAll(',', '')
-            const comicsPerPage = 24
-            let pages = Math.ceil(Number(total) / comicsPerPage)
-            document.dispose()
+            const comics = this.parseListBody(res.body)
+            const pages = this.maxPageFromBody(res.body, /[?&]p=(\d+)/g)
             return {
                 comics: comics,
                 maxPage: pages,
@@ -634,87 +657,64 @@ class Wnacg extends ComicSource {
          * @returns {Promise<ComicDetails>}
          */
         loadInfo: async (id) => {
-            let res = await Network.get(`${this.baseUrl}/photos-index-page-1-aid-${id}.html`, {})
+            const res = await Network.get(`${this.baseUrl}/photos-index-page-1-aid-${id}.html`, {})
             if (res.status !== 200) {
                 throw `Invalid Status Code ${res.status}`
             }
-            let document = new HtmlDocument(res.body)
-            let title = document.querySelector("div.userwrap > h2").text
-            let cover = document.querySelector("div.userwrap > div.asTB > div.asTBcell.uwthumb > img").attributes["src"]
-            cover = 'https:' + cover
-            cover = cover.substring(0, 6) + cover.substring(8)
-            let labels = document.querySelectorAll("div.asTBcell.uwconn > label")
-            let category = labels[0].text.split("：")[1]
-            let pages = labels[1].text.split("：")[1];
-            let tagsDom = document.querySelectorAll("a.tagshow");
-            let tags = new Map()
-            tags.set("頁數", [pages])
-            tags.set("分類", [category])
-            if (tagsDom.length > 0) {
-                tags.set("標籤", tagsDom.map((e) => e.text))
+            const body = res.body
+            const titleMatch = /id="comicName">([\s\S]*?)<\/div>/.exec(body)
+            if (!titleMatch) {
+                throw "页面结构已变化：未找到作品标题"
             }
-            let description = document.querySelector("div.asTBcell.uwconn > p").text;
-            let uploader = document.querySelector("div.asTBcell.uwuinfo > a > p").text;
-
+            const coverMatch = /id="Cover"[\s\S]{0,600}?<img[^>]+src="([^"]+)"/.exec(body)
+            const authorMatch = /class="pd introName"[^>]*>([\s\S]*?)<\/a>/.exec(body)
+            const categoryMatch = /class="pd" href="[^"]*albums-index-cate-[^"]*"[^>]*>([\s\S]*?)<\/a>/.exec(body)
+            const dateMatch = /class="date">([\s\S]*?)<\/span>/.exec(body)
+            const descMatch = /class="dv-desc-text"[^>]*>([\s\S]*?)<\/div>/.exec(body)
+            const tags = new Map()
+            const tagList = []
+            for (const match of body.matchAll(/class="dv-tag"[^>]*>([\s\S]*?)<\/a>/g)) {
+                tagList.push(this.cleanText(match[1]))
+            }
+            const pageText = dateMatch ? this.cleanText(dateMatch[1]) : ""
+            const pages = pageText.split("·")[0].trim()
+            if (pages) tags.set("頁數", [pages])
+            if (categoryMatch) tags.set("分類", [this.cleanText(categoryMatch[1])])
+            if (tagList.length > 0) tags.set("標籤", tagList)
             return new ComicDetails({
                 id: id,
-                title: title,
-                cover: cover,
+                title: this.cleanText(titleMatch[1]),
+                cover: coverMatch ? this.normalizeCover(coverMatch[1]) : "",
                 pages: pages,
                 tags: tags,
-                description: description,
-                uploader: uploader,
+                description: descMatch ? this.cleanText(descMatch[1]) : "",
+                uploader: authorMatch ? this.cleanText(authorMatch[1]) : "",
             })
         },
-        /**
-         * [Optional] load thumbnails of a comic
-         * @param id {string}
-         * @param next {string | null | undefined} - next page token, null for first page
-         * @returns {Promise<{thumbnails: string[], next: string?}>} - `next` is next page token, null for no more
-         */
+
         loadThumbnails: async (id, next) => {
-            next = next || '1'
-            let res = await Network.get(`${this.baseUrl}/photos-index-page-${next}-aid-${id}.html`, {});
+            if (next) {
+                return { thumbnails: [], next: null }
+            }
+            const res = await Network.get(`${this.baseUrl}/photos-gallery-aid-${id}.html`, {})
             if (res.status !== 200) {
                 throw `Invalid Status Code ${res.status}`
             }
-            let document = new HtmlDocument(res.body)
-            let thumbnails = document.querySelectorAll("div.pic_box.tb > a > img").map((e) => {
-                return 'https:' + e.attributes["src"]
-            })
-            next = (Number(next) + 1).toString()
-            let pagesLink = document.querySelector("div.f_left.paginator").children
-            if (pagesLink[pagesLink.length - 1].classNames.includes("thispage")) {
-                next = null
-            }
-            return {
-                thumbnails: thumbnails,
-                next: next
-            }
+            return { thumbnails: this.extractImages(res.body), next: null }
         },
-        /**
-         * load images of a chapter
-         * @param comicId {string}
-         * @param epId {string?}
-         * @returns {Promise<{images: string[]}>}
-         */
+
         loadEp: async (comicId, epId) => {
-            let res = await Network.get(`${this.baseUrl}/photos-gallery-aid-${comicId}.html`, {})
+            const res = await Network.get(`${this.baseUrl}/photos-gallery-aid-${comicId}.html`, {})
             if (res.status !== 200) {
                 throw `Invalid Status Code ${res.status}`
             }
-            const regex = RegExp(String.raw`//[^"]+/[^"]+\.[^"]+`, 'g');
-            const matches = Array.from(res.body.matchAll(regex));
-            return {
-                images: matches.map((e) => 'https:' + e[0].substring(0, e[0].length - 1))
+            const images = this.extractImages(res.body)
+            if (images.length === 0) {
+                throw "页面结构已变化：未找到章节图片"
             }
+            return { images: images }
         },
-        /**
-         * [Optional] Handle tag click event
-         * @param namespace {string}
-         * @param tag {string}
-         * @returns {{action: string, keyword: string, param: string?}}
-         */
+
         onClickTag: (namespace, tag) => {
             return {
                 action: 'search',
