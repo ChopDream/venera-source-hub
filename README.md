@@ -18,7 +18,6 @@ https://raw.githubusercontent.com/ChopDream/venera-source-hub/main/index.json
 | nhentai | nhentai.net | 发现页（热门/最新）、搜索排序、API Key |
 | momon:GA | momon-ga.com | 图片线路、搜索排序 |
 | MangaDex | mangadex.org | 章节语言、图片质量 |
-| 小辣椒与萝卜头 | peppercarrot.com | 简体中文、英语、法语；含迷你奇幻剧场 |
 
 ## 使用
 
@@ -29,5 +28,3 @@ https://raw.githubusercontent.com/ChopDream/venera-source-hub/main/index.json
 > jsDelivr 镜像（`https://cdn.jsdelivr.net/gh/ChopDream/venera-source-hub@main/index.json`）对分支内容最长缓存 12 小时，更新源时优先用上面的 raw 地址。
 
 ## 来源
-
-部分源参考 [Venera 社区源](https://github.com/venera-app/venera-configs)。MangaDex 使用其公开 API；《小辣椒与萝卜头》来自 [David Revoy 的官网](https://www.peppercarrot.com/en/license/index.html)（CC BY 4.0）。本仓库只分发客户端解析脚本。

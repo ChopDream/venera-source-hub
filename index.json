@@ -48,12 +48,5 @@
     "key": "mangadex_public",
     "version": "1.0.0",
     "description": "公开站内章节；可切换章节语言、图片质量。"
-  },
-  {
-    "name": "小辣椒与萝卜头",
-    "fileName": "peppercarrot.js",
-    "key": "peppercarrot",
-    "version": "1.0.0",
-    "description": "作者官网《小辣椒与萝卜头》与迷你奇幻剧场，提供简中、英语、法语。"
   }
 ]
