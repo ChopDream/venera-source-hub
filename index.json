@@ -3,7 +3,7 @@
     "name": "包子漫画",
     "fileName": "baozi.js",
     "key": "baozi",
-    "version": "1.1.7"
+    "version": "1.1.8"
   },
   {
     "name": "禁漫天堂",
@@ -22,13 +22,13 @@
     "name": "MYCOMIC",
     "fileName": "mycomic.js",
     "key": "mycomic",
-    "version": "1.1.3"
+    "version": "1.1.4"
   },
   {
     "name": "紳士漫畫",
     "fileName": "wnacg.js",
     "key": "wnacg",
-    "version": "1.0.10"
+    "version": "1.0.11"
   },
   {
     "name": "拷贝漫画",
@@ -40,6 +40,20 @@
     "name": "momon:GA",
     "fileName": "momon.js",
     "key": "momon_ga",
-    "version": "1.0.1"
+    "version": "1.0.2"
+  },
+  {
+    "name": "MangaDex",
+    "fileName": "mangadex_public.js",
+    "key": "mangadex_public",
+    "version": "1.0.0",
+    "description": "公开站内章节；可切换章节语言、图片质量。"
+  },
+  {
+    "name": "小辣椒与萝卜头",
+    "fileName": "peppercarrot.js",
+    "key": "peppercarrot",
+    "version": "1.0.0",
+    "description": "作者官网《小辣椒与萝卜头》与迷你奇幻剧场，提供简中、英语、法语。"
   }
 ]

@@ -210,7 +210,7 @@ class MyComic extends ComicSource {
 
     key = "mycomic";
 
-    version = "1.1.3";
+    version = "1.1.4";
 
     minAppVersion = "1.4.6";
 
@@ -328,7 +328,6 @@ class MyComic extends ComicSource {
             type: "multiPartPage",
             load: async () => {
                 const sections = [
-                    { title: "最新上架", sort: "-id" },
                     { title: "最近更新", sort: "-update" },
                     { title: "最高人气", sort: "-views" },
                 ];
@@ -336,15 +335,18 @@ class MyComic extends ComicSource {
                 for (let s of sections) {
                     const resp = await fetchWithCFCheck(this.comicsUrl(1, s.sort));
                     if (resp.status !== 200) continue;
-                    const comics = parseComicList(new HtmlDocument(resp.body)).slice(0, 30);
+                    const doc = new HtmlDocument(resp.body);
+                    let comics;
+                    try {
+                        comics = parseComicList(doc).slice(0, 12);
+                    } finally {
+                        doc.dispose();
+                    }
                     if (comics.length === 0) continue;
                     out.push({
                         title: s.title,
                         comics: comics,
-                        viewMore: {
-                            page: "category",
-                            attributes: { category: s.title, param: "sort:" + s.sort },
-                        },
+                        viewMore: `category:${s.title}@sort:${s.sort}`,
                     });
                 }
                 return out;
@@ -463,7 +465,7 @@ class MyComic extends ComicSource {
             }
 
             // Get sort option
-            if (options && options.length > 0 && options[0]) {
+            if (!(param || "").startsWith("sort:") && options && options[0]) {
                 sort = "-" + options[0].replace(/^-/, "");
             }
 
@@ -485,6 +487,7 @@ class MyComic extends ComicSource {
                     "update-最近更新",
                     "views-最高人气",
                 ],
+                notShowWhen: ["sort:-id", "sort:-update", "sort:-views"],
             },
         ],
 

@@ -3,7 +3,7 @@ class MomonGA extends ComicSource {
 
   key = "momon_ga";
 
-  version = "1.0.1";
+  version = "1.0.2";
 
   minAppVersion = "1.5.0";
 
@@ -39,6 +39,7 @@ class MomonGA extends ComicSource {
   parseList(html) {
     const doc = new HtmlDocument(html);
     const comics = [];
+    const seen = new Set();
     doc.querySelectorAll("a").forEach((a) => {
       const href = a.attributes["href"] || "";
       if (!/\/(fanzine|magazine|comic)\//.test(href)) return;
@@ -48,9 +49,11 @@ class MomonGA extends ComicSource {
       const title = (span ? span.text : img.attributes["alt"] || "").trim();
       const cover = this.fixImg(img.attributes["src"] || "");
       const id = href.replace(this.baseUrl, "").replace(/^\/+/, "").replace(/\/+$/, "");
-      if (!title || !id) return;
+      if (!title || !/^(fanzine|magazine|comic)\/[a-z0-9_-]+$/i.test(id) || seen.has(id)) return;
+      seen.add(id);
       comics.push(new Comic({ id: id, title: title, cover: cover }));
     });
+    doc.dispose();
     return comics;
   }
 
@@ -61,7 +64,12 @@ class MomonGA extends ComicSource {
   }
 
   hasNext(html) {
-    return new HtmlDocument(html).querySelector("a.nextpostslink") !== null;
+    const doc = new HtmlDocument(html);
+    try {
+      return !!doc.querySelector("a.nextpostslink");
+    } finally {
+      doc.dispose();
+    }
   }
 
   listUrl(path, page) {
@@ -85,12 +93,12 @@ class MomonGA extends ComicSource {
         for (let s of sections) {
           const res = await Network.get(this.listUrl(s.path, 1), {});
           if (res.status !== 200) continue;
-          const comics = this.parseList(res.body).slice(0, 30);
+          const comics = this.parseList(res.body).slice(0, 12);
           if (comics.length === 0) continue;
           out.push({
             title: s.title,
             comics: comics,
-            viewMore: { page: "category", attributes: { category: s.title, param: s.path } },
+            viewMore: `category:${s.title}@${s.path}`,
           });
         }
         return out;
@@ -100,12 +108,15 @@ class MomonGA extends ComicSource {
 
   search = {
     load: async (keyword, options, page) => {
+      keyword = String(keyword || "").trim();
+      if (!keyword) return { comics: [], maxPage: 1 };
+      page = Math.max(1, Number(page) || 1);
       let url =
         page === 1
           ? `${this.baseUrl}/?s=${encodeURIComponent(keyword)}`
           : `${this.baseUrl}/page/${page}/?s=${encodeURIComponent(keyword)}`;
-      if (options[0] === "rand") url += "&orderby=rand&order=desc";
-      else if (options[0] === "title") url += "&orderby=title&order=asc";
+      if (options?.[0] === "rand") url += "&orderby=rand&order=desc";
+      else if (options?.[0] === "title") url += "&orderby=title&order=asc";
       const res = await Network.get(url, {});
       if (res.status !== 200) throw "状态码错误：" + res.status;
       return { comics: this.parseList(res.body), maxPage: this.hasNext(res.body) ? page + 1 : page };
@@ -121,7 +132,7 @@ class MomonGA extends ComicSource {
   };
 
   comic = {
-    load: async (id) => {
+    loadInfo: async (id) => {
       const res = await Network.get(this.postUrl(id), {});
       if (res.status !== 200) throw "状态码错误：" + res.status;
       const doc = new HtmlDocument(res.body);
@@ -150,6 +161,7 @@ class MomonGA extends ComicSource {
         }
       });
       if (tagList.length > 0) tags["標籤"] = tagList;
+      doc.dispose();
       return new ComicDetails({
         title: title,
         cover: cover,
@@ -174,6 +186,7 @@ class MomonGA extends ComicSource {
         if (m[1] !== galleryId) return;
         list.push({ n: parseInt(m[2]), url: this.fixImg(src) });
       });
+      doc.dispose();
       list.sort((a, b) => a.n - b.n);
       if (list.length === 0) throw "未找到圖片，站點結構可能已調整";
       return { images: list.map((x) => x.url) };
@@ -196,7 +209,8 @@ class MomonGA extends ComicSource {
 
   categoryComics = {
     load: async (category, param, options, page) => {
-      const path = param || "latest";
+      page = Math.max(1, Number(page) || 1);
+      const path = ["latest", "fanzine", "magazine"].includes(param) ? param : "latest";
       const res = await Network.get(this.listUrl(path, page), {});
       if (res.status !== 200) throw "状态码错误：" + res.status;
       return {
@@ -206,6 +220,3 @@ class MomonGA extends ComicSource {
     },
   };
 }
-
-new MomonGA();
-
